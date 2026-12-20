@@ -574,7 +574,7 @@ function LibraryOrderSection() {
   };
 
   return html`<${Group} title="Library order" description="The order libraries appear in the top bar, in Studio and on home, for every user.">
-    ${draft.length === 0 && html`<${Empty} title="No libraries">Add libraries in Studio.<//>`}
+    ${draft.length === 0 && html`<${Empty} title="No libraries">Add libraries in Cinnamon Studio.<//>`}
     <ul class="shelf-list">
       ${draft.map((lib, i) => html`<li key=${lib.id} class="shelf-edit">
         <div class="shelf-edit-main">

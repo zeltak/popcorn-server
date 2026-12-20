@@ -60,6 +60,43 @@ func TestRemoteRegisterRejectsForeignDeviceHijack(t *testing.T) {
 	}
 }
 
+func TestRemoteRegisterAppleTVTransferUsesStoredKind(t *testing.T) {
+	app := newAuthGateTestApp(t)
+	ctx := context.Background()
+	alice, _ := app.auth.CreateUser(ctx, auth.CreateUserInput{Username: "alice", Password: "password123"})
+	bob, _ := app.auth.CreateUser(ctx, auth.CreateUserInput{Username: "bob", Password: "password123"})
+	aliceToken, _ := app.auth.CreateSession(ctx, alice.ID, time.Hour)
+	bobToken, _ := app.auth.CreateSession(ctx, bob.ID, time.Hour)
+	mux := app.Routes()
+	register := func(token, body string) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/devices/register", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if code := register(aliceToken, `{"id":"phone_1","name":"Phone","kind":"tv"}`); code != http.StatusOK {
+		t.Fatalf("alice register phone = %d", code)
+	}
+	if code := register(bobToken, `{"id":"phone_1","name":"Phone","kind":"appletv"}`); code != http.StatusForbidden {
+		t.Fatalf("bob claiming appletv for a stored tv device = %d, want 403", code)
+	}
+	if owner, _ := app.remoteDeviceOwner(ctx, "phone_1"); owner != alice.ID {
+		t.Fatalf("phone owner = %d, want alice %d", owner, alice.ID)
+	}
+
+	if code := register(aliceToken, `{"id":"atv_1","name":"Apple TV","kind":"appletv"}`); code != http.StatusOK {
+		t.Fatalf("alice register apple tv = %d", code)
+	}
+	if code := register(bobToken, `{"id":"atv_1","name":"Apple TV","kind":"appletv"}`); code != http.StatusOK {
+		t.Fatalf("bob switching profile on stored apple tv = %d, want 200", code)
+	}
+	if owner, _ := app.remoteDeviceOwner(ctx, "atv_1"); owner != bob.ID {
+		t.Fatalf("apple tv owner = %d, want bob %d", owner, bob.ID)
+	}
+}
+
 func TestTraktImportExportRequiresAdmin(t *testing.T) {
 	app := newAuthGateTestApp(t)
 	ctx := context.Background()
@@ -148,5 +185,34 @@ func TestClientIPTrustsForwardedHeaderOnlyFromPrivateProxy(t *testing.T) {
 	reqProxied.Header.Set("X-Forwarded-For", "198.51.100.99, 10.0.0.1")
 	if got := clientIP(reqProxied); got != "198.51.100.99" {
 		t.Fatalf("loopback proxy clientIP = %q, want 198.51.100.99", got)
+	}
+}
+
+func TestSubtitleDownloadRequiresAutoApproveTrust(t *testing.T) {
+	app := newAuthGateTestApp(t)
+	ctx := context.Background()
+	if _, err := app.auth.CreateUser(ctx, auth.CreateUserInput{Username: "admin", Password: "password123", IsAdmin: true}); err != nil {
+		t.Fatal(err)
+	}
+	guest, _ := app.auth.CreateUser(ctx, auth.CreateUserInput{Username: "guest", Password: "password123"})
+	token, _ := app.auth.CreateSession(ctx, guest.ID, time.Hour)
+	mux := app.Routes()
+	download := func() int {
+		req := httptest.NewRequest(http.MethodPost, "/api/items/999/subtitle-download", strings.NewReader(`{}`))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if code := download(); code != http.StatusForbidden {
+		t.Fatalf("untrusted subtitle download = %d, want 403", code)
+	}
+	if err := app.saveAppSetting(ctx, "requests.autoApproveMode", "all"); err != nil {
+		t.Fatal(err)
+	}
+	// Past the trust check the missing item is reported as usual.
+	if code := download(); code != http.StatusNotFound {
+		t.Fatalf("auto-approved subtitle download = %d, want 404 for the missing item", code)
 	}
 }

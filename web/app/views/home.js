@@ -86,7 +86,7 @@ function ContinueCard({ item }) {
   return html`
     <div class="continue-card">
       <button type="button" class="continue-play" aria-label=${`Resume ${title}`} onClick=${() => playItem(item)}>
-        <${Artwork} item=${item} kind="backdrop" width=${640} />
+        <${Artwork} item=${item} kind="showbackdrop" width=${640} />
         <span class="continue-overlay"><${Icon} name="play" size=${26} /></span>
         <div class="card-progress"><span style=${`width:${fraction * 100}%`}></span></div>
       </button>

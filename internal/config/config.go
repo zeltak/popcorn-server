@@ -35,6 +35,9 @@ type Config struct {
 	FFprobePath       string          `json:"ffprobePath" toml:"ffprobePath"`
 	YtDlpPath         string          `json:"ytDlpPath" toml:"ytDlpPath"`
 	YtDlpCookiesPath  string          `json:"ytDlpCookiesPath" toml:"ytDlpCookiesPath"`
+	// AlassPath enables re-timing downloaded subtitles to the video's speech
+	// with alass (github.com/kaegi/alass). Empty: subtitles are saved as is.
+	AlassPath         string          `json:"-" toml:"alassPath"`
 	DownloadTrailers  bool            `json:"downloadTrailers" toml:"downloadTrailers"`
 	DownloadThemes    bool            `json:"downloadThemes" toml:"downloadThemes"`
 	HWAccel           string          `json:"hwAccel" toml:"hwAccel"`
@@ -55,6 +58,9 @@ type Config struct {
 	ScanTimeout       time.Duration   `json:"-"`
 	ReconcileInterval time.Duration   `json:"-"`
 	EnvOverrides      map[string]bool `json:"-" toml:"-"`
+
+	OpenSubtitles OpenSubtitles `json:"-" toml:"openSubtitles"`
+	WatchLog      WatchLog      `json:"-" toml:"watchLog"`
 }
 
 // Clone returns a deep copy of Config safe for concurrent readers.
@@ -125,6 +131,7 @@ type transcodeSection struct {
 	FFprobePath      string `json:"ffprobePath" toml:"ffprobePath"`
 	YtDlpPath        string `json:"ytDlpPath" toml:"ytDlpPath"`
 	YtDlpCookiesPath string `json:"ytDlpCookiesPath" toml:"ytDlpCookiesPath"`
+	AlassPath        string `json:"alassPath" toml:"alassPath"`
 	DownloadTrailers *bool  `json:"downloadTrailers" toml:"downloadTrailers"`
 	DownloadThemes   *bool  `json:"downloadThemes" toml:"downloadThemes"`
 	HWAccel          string `json:"hwAccel" toml:"hwAccel"`
@@ -149,6 +156,8 @@ type integrationsSection struct {
 	FanartAPIKey      string `json:"fanartApiKey" toml:"fanartApiKey"`
 	OMDbAPIKey        string `json:"omdbApiKey" toml:"omdbApiKey"`
 	TVDbAPIKey        string `json:"tvdbApiKey" toml:"tvdbApiKey"`
+
+	OpenSubtitles OpenSubtitles `json:"-" toml:"openSubtitles"`
 }
 
 type diskConfig struct {
@@ -189,6 +198,9 @@ type diskConfig struct {
 	AutoScanInterval  string    `json:"autoScanInterval" toml:"autoScanInterval"`
 	ScanTimeout       string    `json:"scanTimeout" toml:"scanTimeout"`
 	ReconcileInterval string    `json:"reconcileInterval" toml:"reconcileInterval"`
+
+	OpenSubtitles OpenSubtitles `json:"-" toml:"openSubtitles"`
+	WatchLog      WatchLog      `json:"-" toml:"watchLog"`
 }
 
 func Load(path string) (Config, error) {
@@ -334,6 +346,7 @@ func merge(cfg *Config, raw diskConfig) error {
 	if raw.YtDlpCookiesPath != "" {
 		cfg.YtDlpCookiesPath = raw.YtDlpCookiesPath
 	}
+	cfg.AlassPath = strings.TrimSpace(raw.Transcode.AlassPath)
 	if raw.Transcode.YtDlpCookiesPath != "" {
 		cfg.YtDlpCookiesPath = raw.Transcode.YtDlpCookiesPath
 	}
@@ -412,6 +425,11 @@ func merge(cfg *Config, raw diskConfig) error {
 	}
 	if raw.Integrations.TVDbAPIKey != "" {
 		cfg.TVDbAPIKey = raw.Integrations.TVDbAPIKey
+	}
+	cfg.OpenSubtitles = raw.OpenSubtitles
+	cfg.WatchLog = raw.WatchLog
+	if raw.Integrations.OpenSubtitles.Enabled() {
+		cfg.OpenSubtitles = raw.Integrations.OpenSubtitles
 	}
 	if raw.ScanOnStart != nil {
 		cfg.ScanOnStart = *raw.ScanOnStart
@@ -571,6 +589,18 @@ func applyEnv(cfg *Config) error {
 	if v := os.Getenv("POPCORN_TVDB_API_KEY"); v != "" {
 		cfg.TVDbAPIKey = v
 		mark("tvdbApiKey")
+	}
+	if v := os.Getenv("POPCORN_WATCH_LOG"); v != "" {
+		cfg.WatchLog.Path = v
+	}
+	if v := os.Getenv("POPCORN_OPENSUBTITLES_API_KEY"); v != "" {
+		cfg.OpenSubtitles.APIKey = v
+	}
+	if v := os.Getenv("POPCORN_OPENSUBTITLES_USERNAME"); v != "" {
+		cfg.OpenSubtitles.Username = v
+	}
+	if v := os.Getenv("POPCORN_OPENSUBTITLES_PASSWORD"); v != "" {
+		cfg.OpenSubtitles.Password = v
 	}
 	if v := os.Getenv("POPCORN_SCAN_ON_START"); v != "" {
 		b, err := parseStrictBool(v)
@@ -830,3 +860,27 @@ func parseStrictBool(v string) (bool, error) {
 		return false, fmt.Errorf("expected boolean value")
 	}
 }
+
+// OpenSubtitles holds credentials for the opensubtitles.com REST API. The API
+// key comes from a consumer registered at opensubtitles.com/consumers; the
+// account is needed for downloads. Set it as [openSubtitles] or
+// [integrations.openSubtitles].
+type OpenSubtitles struct {
+	APIKey   string `json:"-" toml:"apiKey"`
+	Username string `json:"-" toml:"username"`
+	Password string `json:"-" toml:"password"`
+}
+
+func (o OpenSubtitles) Enabled() bool {
+	return o.APIKey != "" && o.Username != "" && o.Password != ""
+}
+
+// WatchLog appends each movie or episode popcornd marks watched to a Markdown
+// file, the same "# Watched" journal the Jellyfin webhook listener writes.
+// Path empty = off. Users limits it to those usernames; empty = every user.
+type WatchLog struct {
+	Path  string   `json:"-" toml:"path"`
+	Users []string `json:"-" toml:"users"`
+}
+
+func (w WatchLog) Enabled() bool { return w.Path != "" }

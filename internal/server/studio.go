@@ -493,15 +493,7 @@ func (a *App) studioDeleteTitle(w http.ResponseWriter, r *http.Request) {
 				failed = append(failed, batchFailure{ID: id, Error: err.Error()})
 				continue
 			}
-			if res.DBPrefix != "" {
-				if err := a.store.RemovePathPrefix(ctx, res.LibraryID, res.DBPrefix); err != nil {
-					a.log.Warn("studio batch delete: prune db prefix failed", "library", res.LibraryID, "prefix", res.DBPrefix, "error", err)
-				}
-			} else if len(res.DBPaths) > 0 {
-				if err := a.store.RemovePaths(ctx, res.LibraryID, res.DBPaths); err != nil {
-					a.log.Warn("studio batch delete: prune db paths failed", "library", res.LibraryID, "error", err)
-				}
-			}
+			a.removeDeletedTitleRows(ctx, res)
 			if res.Kind == "tv" {
 				tvLibs[res.LibraryID] = true
 			}
@@ -563,15 +555,7 @@ func (a *App) studioDeleteTitle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if res.DBPrefix != "" {
-		if err := a.store.RemovePathPrefix(ctx, res.LibraryID, res.DBPrefix); err != nil {
-			a.log.Warn("studio delete: prune db prefix failed", "library", res.LibraryID, "prefix", res.DBPrefix, "error", err)
-		}
-	} else if len(res.DBPaths) > 0 {
-		if err := a.store.RemovePaths(ctx, res.LibraryID, res.DBPaths); err != nil {
-			a.log.Warn("studio delete: prune db paths failed", "library", res.LibraryID, "error", err)
-		}
-	}
+	a.removeDeletedTitleRows(ctx, res)
 	if res.Kind == "tv" {
 		if _, err := a.store.PruneOrphanShowRows(ctx, res.LibraryID); err != nil {
 			a.log.Warn("studio delete: prune orphan show rows failed", "library", res.LibraryID, "error", err)
@@ -588,6 +572,20 @@ func (a *App) studioDeleteTitle(w http.ResponseWriter, r *http.Request) {
 		"trashedTo", res.TrashedTo,
 	)
 	writeJSON(w, http.StatusOK, res)
+}
+
+// removeDeletedTitleRows drops the index rows of a title whose files were
+// just deleted or trashed.
+func (a *App) removeDeletedTitleRows(ctx context.Context, res organizer.StudioDeleteResult) {
+	if res.DBPrefix != "" {
+		if err := a.store.RemovePathPrefix(ctx, res.LibraryID, res.DBPrefix); err != nil {
+			a.log.Warn("delete: prune db prefix failed", "library", res.LibraryID, "prefix", res.DBPrefix, "error", err)
+		}
+	} else if len(res.DBPaths) > 0 {
+		if err := a.store.RemovePaths(ctx, res.LibraryID, res.DBPaths); err != nil {
+			a.log.Warn("delete: prune db paths failed", "library", res.LibraryID, "error", err)
+		}
+	}
 }
 
 func (a *App) studioExportControl(w http.ResponseWriter, r *http.Request) {

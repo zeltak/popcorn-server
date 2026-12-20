@@ -50,8 +50,21 @@ func (a *App) remoteRegisterDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	previousUserID, hadPreviousOwner := a.remoteDeviceOwner(r.Context(), id)
 	if hadPreviousOwner && previousUserID != user.ID {
-		http.Error(w, "device belongs to another user", http.StatusForbidden)
-		return
+		// An Apple TV keeps one random ID while family members switch profiles
+		// on it; the TV is the only holder of that ID, so it moves with them.
+		// The stored kind decides, not the request, so other devices cannot be
+		// taken over by claiming to be an Apple TV.
+		var storedKind string
+		_ = a.store.DB().QueryRowContext(r.Context(), `SELECT kind FROM remote_devices WHERE id = ?`, id).Scan(&storedKind)
+		if storedKind != "appletv" || kind != "appletv" {
+			http.Error(w, "device belongs to another user", http.StatusForbidden)
+			return
+		}
+		if _, err := a.store.DB().ExecContext(r.Context(), `UPDATE remote_devices SET user_id = ? WHERE id = ?`, user.ID, id); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		a.clearRemoteDeviceRuntimeState(r.Context(), id)
 	}
 	_, err := a.store.DB().ExecContext(r.Context(), `
 INSERT INTO remote_devices(id, user_id, name, kind, last_seen_at)
@@ -221,6 +234,30 @@ func (a *App) remoteGetCommands(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	// ?wait=N holds the request up to N seconds (max 25) until a command arrives,
+	// so a client reacts within half a second without hammering the server.
+	wait, _ := strconv.Atoi(r.URL.Query().Get("wait"))
+	wait = min(max(wait, 0), 25)
+	_, _ = a.store.DB().ExecContext(r.Context(), `UPDATE remote_devices SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?`, deviceID)
+	if wait > 0 {
+		deadline := time.Now().Add(time.Duration(wait) * time.Second)
+		ticker := time.NewTicker(400 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			var pending int
+			if err := a.store.DB().QueryRowContext(r.Context(),
+				`SELECT COUNT(*) FROM remote_commands WHERE device_id = ? AND id > ?`, deviceID, after).Scan(&pending); err != nil || pending > 0 || time.Now().After(deadline) {
+				break
+			}
+			select {
+			case <-r.Context().Done():
+				return
+			case <-a.ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}
 	rows, err := a.store.DB().QueryContext(r.Context(), `
 SELECT id, type, payload, created_at
 FROM remote_commands
@@ -243,7 +280,6 @@ LIMIT 50`, deviceID, after)
 		cmd.Payload = json.RawMessage(payload)
 		out = append(out, cmd)
 	}
-	_, _ = a.store.DB().ExecContext(r.Context(), `UPDATE remote_devices SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?`, deviceID)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -263,6 +299,18 @@ func (a *App) remotePutState(w http.ResponseWriter, r *http.Request) {
 		State      string `json:"state"`
 		PositionMS int64  `json:"positionMs"`
 		DurationMS int64  `json:"durationMs"`
+		// Optional detail from the Apple TV client, shown in Home Assistant.
+		LibraryID     string `json:"libraryId,omitempty"`
+		ShowTitle     string `json:"showTitle,omitempty"`
+		SeasonNumber  int    `json:"seasonNumber,omitempty"`
+		EpisodeNumber int    `json:"episodeNumber,omitempty"`
+		EpisodeTitle  string `json:"episodeTitle,omitempty"`
+		Year          int    `json:"year,omitempty"`
+		Player        string `json:"player,omitempty"`
+		Delivery      string `json:"delivery,omitempty"`
+		Screen        string `json:"screen,omitempty"`
+		Subtitle      string `json:"subtitle,omitempty"`
+		Audio         string `json:"audio,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, "invalid json", http.StatusBadRequest)

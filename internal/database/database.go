@@ -307,6 +307,16 @@ CREATE TABLE IF NOT EXISTS users (
 	created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS cinnamon_settings (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	value TEXT NOT NULL,
+	PRIMARY KEY(user_id, name)
+);
+CREATE TABLE IF NOT EXISTS language_preferences (
+	user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	settings TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS auth_sessions (
 	token TEXT PRIMARY KEY,
 	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -725,6 +735,15 @@ CREATE INDEX IF NOT EXISTS idx_app_updates_updated ON app_updates(updated_at);`)
 		watchlistViews,
 		`CREATE INDEX IF NOT EXISTS idx_media_kind_tmdb ON media_items(kind, tmdb_id) WHERE tmdb_id IS NOT NULL AND tmdb_id != ''`,
 		`CREATE INDEX IF NOT EXISTS idx_media_kind_imdb ON media_items(kind, imdb_id) WHERE imdb_id IS NOT NULL AND imdb_id != ''`,
+		`CREATE TABLE IF NOT EXISTS media_segments (
+			item_id INTEGER NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+			type TEXT NOT NULL,
+			start_ms INTEGER NOT NULL,
+			end_ms INTEGER NOT NULL,
+			source TEXT NOT NULL,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY(item_id, type, source)
+		)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil && !isDuplicateColumn(err) {
 			return err
