@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -65,6 +66,9 @@ func TestProbingLeavesTheOriginalUntouched(t *testing.T) {
 	st, _ := os.Stat(p)
 	if !st.ModTime().Equal(old) {
 		t.Error("mtime changed")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("atime is only kept with Linux's O_NOATIME")
 	}
 	if got := accessTime(t, p); !got.Equal(old) {
 		t.Errorf("atime changed: %v", got)

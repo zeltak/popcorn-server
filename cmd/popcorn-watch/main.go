@@ -46,6 +46,14 @@ func main() {
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	if file := os.Getenv("POPCORN_WATCH_PASSWORD_FILE"); file != "" && *password == "" {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			log.Error("read password file", "error", err)
+			os.Exit(1)
+		}
+		*password = strings.TrimRight(string(data), "\r\n")
+	}
 	roots := splitList(*watch)
 	agent, err := nasagent.Load(*agentDir, false, log)
 	if err != nil {
