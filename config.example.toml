@@ -29,6 +29,9 @@ scanTimeout = "30m"
 # cheap mtime-diff sweep runs at this interval so anything a lost event missed
 # still appears. "0s" disables it.
 reconcileInterval = "1h"
+# Run Fill Missing on titles a scan adds without an NFO or provider IDs.
+# Only confident TMDb matches are written; the rest wait for Identify.
+fillNewTitles = false
 
 [integrations]
 tmdbApiKey = ""

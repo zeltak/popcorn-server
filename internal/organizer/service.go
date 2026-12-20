@@ -145,6 +145,8 @@ type Options struct {
 	YtDlpCookies     string
 	DownloadTrailers    *bool
 	DownloadThemes      *bool
+	// FillNewTitles runs Fill Missing on new titles that have no provider IDs.
+	FillNewTitles       bool
 	NFOLanguage         string
 	NFOFallbackLanguage *string
 	// ActorsDir is the optional shared directory for actor portraits.
@@ -193,6 +195,7 @@ type Service struct {
 	actorsDir        string
 	downloadTrailers bool
 	downloadThemes   bool
+	fillNewTitles    bool
 	nfoLang          string
 	nfoFallback      string
 	themeMu     sync.Mutex
@@ -306,6 +309,7 @@ func New(ctx context.Context, opts Options) *Service {
 	s.actorsDir = strings.TrimSpace(opts.ActorsDir)
 	s.downloadTrailers = opts.DownloadTrailers == nil || *opts.DownloadTrailers
 	s.downloadThemes = opts.DownloadThemes == nil || *opts.DownloadThemes
+	s.fillNewTitles = opts.FillNewTitles
 	s.nfoLang = config.NormalizeLanguageTag(opts.NFOLanguage)
 	if s.nfoLang == "" {
 		s.nfoLang = "de-DE"
@@ -407,6 +411,20 @@ func (s *Service) SetExtraDownloads(trailers, themes bool) {
 	s.downloadThemes = themes
 	s.mu.Unlock()
 	s.InvalidateStudioCatalog()
+}
+
+// SetFillNewTitles updates whether new titles without provider IDs are filled
+// in automatically after a scan adds them.
+func (s *Service) SetFillNewTitles(on bool) {
+	s.mu.Lock()
+	s.fillNewTitles = on
+	s.mu.Unlock()
+}
+
+func (s *Service) fillNewTitlesEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.fillNewTitles
 }
 
 // SetTVDbKey hot-reloads the optional TheTVDB v4 API key.

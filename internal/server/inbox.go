@@ -64,6 +64,7 @@ func (a *App) startOrganizer() {
 		YtDlpCookies:        cfg.YtDlpCookiesPath,
 		DownloadTrailers:    &cfg.DownloadTrailers,
 		DownloadThemes:      &cfg.DownloadThemes,
+		FillNewTitles:       cfg.FillNewTitles,
 		NFOLanguage:         cfg.NFOLanguage,
 		NFOFallbackLanguage: &cfg.NFOFallbackLanguage,
 		ActorsDir:           cfg.EffectiveActorsDir(),

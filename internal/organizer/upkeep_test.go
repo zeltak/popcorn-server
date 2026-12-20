@@ -574,3 +574,69 @@ func TestUpkeepAuditReportsProgress(t *testing.T) {
 		t.Fatalf("expected transient progress cleared after audit, got %+v", st.Audit)
 	}
 }
+
+func (h *harness) newUnmatchedMovie(t *testing.T) (dir, video string) {
+	dir = filepath.Join(h.movies, "Ausloeschung (2018)")
+	_ = os.MkdirAll(dir, 0o755)
+	video = filepath.Join(dir, "Ausloeschung (2018).mkv")
+	_ = os.WriteFile(video, []byte("video"), 0o644)
+	h.items = []media.Item{{ID: 42, Kind: "movie", LibraryID: "movies", Title: "Ausloeschung (2018)", Path: video}}
+	return dir, video
+}
+
+func TestNewUnmatchedTitlesAreNotFilledByDefault(t *testing.T) {
+	h := newHarness(t)
+	dir, video := h.newUnmatchedMovie(t)
+	h.s.NotifyItemsAdded([]string{video})
+	h.wait("notify audit", func() bool { return h.s.UpkeepState().Audit.Totals.NFO == 1 })
+	if task := h.s.UpkeepState().Task; task != nil {
+		t.Fatalf("fill started while the setting is off: %+v", task)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Ausloeschung (2018).nfo")); err == nil {
+		t.Error("NFO written while the setting is off")
+	}
+}
+
+func TestNewUnmatchedTitlesAreFilledWhenEnabled(t *testing.T) {
+	h := newHarness(t)
+	h.s.SetFillNewTitles(true)
+	dir, video := h.newUnmatchedMovie(t)
+	h.s.NotifyItemsAdded([]string{video})
+	task := h.taskDone()
+	if task.Kind != TaskExtras || task.Failed != 0 || task.Added < 4 {
+		t.Fatalf("task: %+v", task)
+	}
+	nfo, _ := os.ReadFile(filepath.Join(dir, "Ausloeschung (2018).nfo"))
+	if !strings.Contains(string(nfo), `type="tmdb"`) {
+		t.Errorf("title not identified:\n%s", nfo)
+	}
+}
+
+func TestNewMatchedTitlesAreNotFilledAutomatically(t *testing.T) {
+	h := newHarness(t)
+	h.s.SetFillNewTitles(true)
+	_, it := h.libraryMovie(t)
+	h.s.NotifyItemsAdded([]string{it.Path})
+	h.wait("notify audit", func() bool { return h.s.UpkeepState().Audit.Totals.Fanart == 1 })
+	if task := h.s.UpkeepState().Task; task != nil {
+		t.Fatalf("fill started for a title that already has IDs: %+v", task)
+	}
+}
+
+func TestNewUnmatchedTitlesWaitForRunningUpkeep(t *testing.T) {
+	h := newHarness(t)
+	h.s.SetFillNewTitles(true)
+	busy, err := h.s.startTask(TaskExtras, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, video := h.newUnmatchedMovie(t)
+	nfo := filepath.Join(dir, "Ausloeschung (2018).nfo")
+	h.s.NotifyItemsAdded([]string{video})
+	h.wait("notify audit", func() bool { return h.s.UpkeepState().Audit.Totals.NFO == 1 })
+	if _, err := os.Stat(nfo); err == nil {
+		t.Fatal("filled while another upkeep action was running")
+	}
+	h.s.endTask(busy, nil)
+	h.wait("deferred fill", func() bool { _, err := os.Stat(nfo); return err == nil })
+}

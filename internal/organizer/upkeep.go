@@ -157,6 +157,9 @@ type upkeepRuntime struct {
 	history   []UpkeepTask
 	nextID    int64
 	cancel    context.CancelFunc
+	// newUnmatched holds new titles waiting for an automatic fill that could
+	// not start because another upkeep action was running.
+	newUnmatched map[string]bool
 }
 
 const auditCacheSettingKey = "upkeep.auditCache"
@@ -286,7 +289,10 @@ func (s *Service) StartAudit() error {
 	s.upkeep.audit.Done = 0
 	s.upkeep.audit.Total = 0
 	s.upkeep.audit.Current = ""
-	go s.runAudit(ctx)
+	go func() {
+		s.runAudit(ctx)
+		s.fillNewUnmatched(nil)
+	}()
 	return nil
 }
 
@@ -778,9 +784,13 @@ func (s *Service) endTask(ctx context.Context, err error) {
 	}
 	cancel := s.upkeep.cancel
 	s.upkeep.cancel = nil
+	retry := len(s.upkeep.newUnmatched) > 0
 	s.upkeep.mu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+	if retry {
+		go s.fillNewUnmatched(nil)
 	}
 }
 
@@ -1640,7 +1650,59 @@ func (s *Service) NotifyItemsAdded(paths []string) {
 		}
 		s.upkeep.mu.Unlock()
 		s.rebuildAuditLocked()
+		var unmatched []string
+		for _, t := range added {
+			if t.Unmatched {
+				unmatched = append(unmatched, t.ID)
+			}
+		}
+		s.fillNewUnmatched(unmatched)
 	}()
+}
+
+// fillNewUnmatched runs Fill Missing on newly scanned titles that carry no
+// provider IDs, when enabled in settings. Fill only identifies a title on a
+// confident TMDb match, so ambiguous ones stay unmatched for Identify. When
+// another upkeep action is running, the titles wait until it ends.
+func (s *Service) fillNewUnmatched(ids []string) {
+	if !s.fillNewTitlesEnabled() {
+		return
+	}
+	s.upkeep.mu.Lock()
+	if s.upkeep.newUnmatched == nil {
+		s.upkeep.newUnmatched = map[string]bool{}
+	}
+	for _, id := range ids {
+		s.upkeep.newUnmatched[id] = true
+	}
+	for {
+		pending := make([]string, 0, len(s.upkeep.newUnmatched))
+		for id := range s.upkeep.newUnmatched {
+			pending = append(pending, id)
+		}
+		clear(s.upkeep.newUnmatched)
+		s.upkeep.mu.Unlock()
+		if len(pending) == 0 {
+			return
+		}
+		err := s.StartFill(pending)
+		if !errors.Is(err, ErrUpkeepBusy) {
+			if err != nil {
+				s.log.Info("library upkeep: new titles not filled", "titles", len(pending), "error", err)
+			}
+			return
+		}
+		s.upkeep.mu.Lock()
+		for _, id := range pending {
+			s.upkeep.newUnmatched[id] = true
+		}
+		// The action that blocked the fill retries these when it ends, unless
+		// it ended in the meantime.
+		if s.upkeep.audit.Auditing || (s.upkeep.task != nil && s.upkeep.task.Running) {
+			s.upkeep.mu.Unlock()
+			return
+		}
+	}
 }
 
 // fillTitle prepares the missing files in staging, then links them into the

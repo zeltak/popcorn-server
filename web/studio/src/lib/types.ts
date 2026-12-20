@@ -552,6 +552,7 @@ export interface AdminSettings {
   scanner: {
     scanOnStart: boolean;
     autoScan: boolean;
+    fillNewTitles: boolean;
     autoScanInterval: string;
     scanTimeout: string;
     reconcileInterval: string;

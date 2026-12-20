@@ -53,6 +53,7 @@ type Config struct {
 	TVDbAPIKey        string          `json:"tvdbApiKey" toml:"tvdbApiKey"`
 	ScanOnStart       bool            `json:"scanOnStart" toml:"scanOnStart"`
 	AutoScan          bool            `json:"autoScan" toml:"autoScan"`
+	FillNewTitles     bool            `json:"fillNewTitles" toml:"fillNewTitles"`
 	AppUpdate         AppUpdate       `json:"appUpdate" toml:"appUpdate"`
 	AutoScanInterval  time.Duration   `json:"-"`
 	ScanTimeout       time.Duration   `json:"-"`
@@ -141,6 +142,7 @@ type transcodeSection struct {
 type scannerSection struct {
 	ScanOnStart       *bool  `json:"scanOnStart" toml:"scanOnStart"`
 	AutoScan          *bool  `json:"autoScan" toml:"autoScan"`
+	FillNewTitles     *bool  `json:"fillNewTitles" toml:"fillNewTitles"`
 	AutoScanInterval  string `json:"autoScanInterval" toml:"autoScanInterval"`
 	ScanTimeout       string `json:"scanTimeout" toml:"scanTimeout"`
 	ReconcileInterval string `json:"reconcileInterval" toml:"reconcileInterval"`
@@ -442,6 +444,9 @@ func merge(cfg *Config, raw diskConfig) error {
 	}
 	if raw.Scanner.AutoScan != nil {
 		cfg.AutoScan = *raw.Scanner.AutoScan
+	}
+	if raw.Scanner.FillNewTitles != nil {
+		cfg.FillNewTitles = *raw.Scanner.FillNewTitles
 	}
 	if raw.AppUpdate.TVAPKPath != "" {
 		cfg.AppUpdate.TVAPKPath = raw.AppUpdate.TVAPKPath

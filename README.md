@@ -114,6 +114,8 @@ removed files and reuse probe results for files that have not changed.
 `autoScan = true` enables filesystem watching and periodic scans. A separate
 reconciliation scan runs every hour by default, even with `autoScan` off;
 set `reconcileInterval = "0s"` to disable it.
+With `fillNewTitles = true`, titles a scan adds without an NFO or provider
+IDs are filled in automatically, the same as Fill Missing in Maintenance.
 
 For media on a NAS, [popcorn-watch](packaging/popcorn-watch.md) can run on the
 storage host and notify the server when a folder changes.

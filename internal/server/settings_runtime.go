@@ -156,6 +156,11 @@ func (a *App) buildRuntimeConfig(db map[string]string) (config.Config, error) {
 			base.AutoScan = b
 		}
 	}
+	if v, ok := db["scanner.fillNewTitles"]; ok {
+		if b, err := strconv.ParseBool(strings.TrimSpace(v)); err == nil {
+			base.FillNewTitles = b
+		}
+	}
 	if v, ok := db["scanner.autoScanInterval"]; ok && !locked("autoScanInterval") {
 		d, err := time.ParseDuration(strings.TrimSpace(v))
 		if err != nil {
@@ -227,6 +232,7 @@ func (a *App) applyRuntimeConfig(next config.Config) {
 		}
 		org.UpdateConfig(next.Libraries, tmdb, next.FanartAPIKey, next.FFmpegPath, next.FFprobePath, next.YtDlpPath, next.YtDlpCookiesPath, next.EffectiveActorsDir())
 		org.SetExtraDownloads(next.DownloadTrailers, next.DownloadThemes)
+		org.SetFillNewTitles(next.FillNewTitles)
 		org.SetNFOLanguages(next.NFOLanguage, next.NFOFallbackLanguage)
 		org.SetTVDbKey(next.TVDbAPIKey)
 	}
@@ -305,6 +311,7 @@ type adminTranscodeSettings struct {
 type adminScannerSettings struct {
 	ScanOnStart       bool   `json:"scanOnStart"`
 	AutoScan          bool   `json:"autoScan"`
+	FillNewTitles     bool   `json:"fillNewTitles"`
 	AutoScanInterval  string `json:"autoScanInterval"`
 	ScanTimeout       string `json:"scanTimeout"`
 	ReconcileInterval string `json:"reconcileInterval"`
@@ -356,6 +363,7 @@ func (a *App) buildAdminSettingsResponse(cfg config.Config) adminSettingsRespons
 		Scanner: adminScannerSettings{
 			ScanOnStart:       cfg.ScanOnStart,
 			AutoScan:          cfg.AutoScan,
+			FillNewTitles:     cfg.FillNewTitles,
 			AutoScanInterval:  formatDurationClean(cfg.AutoScanInterval),
 			ScanTimeout:       formatDurationClean(cfg.ScanTimeout),
 			ReconcileInterval: formatDurationClean(cfg.ReconcileInterval),
@@ -409,6 +417,7 @@ func (a *App) adminPutSettings(w http.ResponseWriter, r *http.Request) {
 		Scanner *struct {
 			ScanOnStart       *bool   `json:"scanOnStart"`
 			AutoScan          *bool   `json:"autoScan"`
+			FillNewTitles     *bool   `json:"fillNewTitles"`
 			AutoScanInterval  *string `json:"autoScanInterval"`
 			ScanTimeout       *string `json:"scanTimeout"`
 			ReconcileInterval *string `json:"reconcileInterval"`
@@ -510,6 +519,11 @@ func (a *App) adminPutSettings(w http.ResponseWriter, r *http.Request) {
 			v := strconv.FormatBool(*in.Scanner.AutoScan)
 			cur["scanner.autoScan"] = v
 			pending["scanner.autoScan"] = v
+		}
+		if in.Scanner.FillNewTitles != nil {
+			v := strconv.FormatBool(*in.Scanner.FillNewTitles)
+			cur["scanner.fillNewTitles"] = v
+			pending["scanner.fillNewTitles"] = v
 		}
 		setStr("autoScanInterval", "scanner.autoScanInterval", in.Scanner.AutoScanInterval)
 		setStr("scanTimeout", "scanner.scanTimeout", in.Scanner.ScanTimeout)

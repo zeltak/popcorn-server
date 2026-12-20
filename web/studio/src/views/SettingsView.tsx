@@ -1650,6 +1650,7 @@ function ScannerPanel({
   const { toast } = useToast();
   const [scanOnStart, setScanOnStart] = useState(settings.scanner.scanOnStart);
   const [autoScan, setAutoScan] = useState(settings.scanner.autoScan);
+  const [fillNewTitles, setFillNewTitles] = useState(settings.scanner.fillNewTitles);
   const [autoScanInterval, setAutoScanInterval] = useState(settings.scanner.autoScanInterval);
   const [reconcileInterval, setReconcileInterval] = useState(settings.scanner.reconcileInterval);
   const [scanTimeout, setScanTimeout] = useState(settings.scanner.scanTimeout);
@@ -1658,6 +1659,7 @@ function ScannerPanel({
   useEffect(() => {
     setScanOnStart(settings.scanner.scanOnStart);
     setAutoScan(settings.scanner.autoScan);
+    setFillNewTitles(settings.scanner.fillNewTitles);
     setAutoScanInterval(settings.scanner.autoScanInterval);
     setReconcileInterval(settings.scanner.reconcileInterval);
     setScanTimeout(settings.scanner.scanTimeout);
@@ -1669,7 +1671,7 @@ function ScannerPanel({
       const next = await api<AdminSettings>("/api/admin/settings", {
         method: "PUT",
         body: {
-          scanner: { scanOnStart, autoScan, autoScanInterval, reconcileInterval, scanTimeout },
+          scanner: { scanOnStart, autoScan, fillNewTitles, autoScanInterval, reconcileInterval, scanTimeout },
         },
       });
       onUpdated(next);
@@ -1728,6 +1730,22 @@ function ScannerPanel({
               </div>
               <div className="text-[12.5px] text-ink-3">
                 Check library folders for modified directories at the interval below.
+              </div>
+            </div>
+          </label>
+
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={fillNewTitles}
+              onChange={(e) => setFillNewTitles(e.target.checked)}
+              className="mt-0.5 accent-accent"
+            />
+            <div>
+              <div className="text-xs font-semibold text-ink">Fill in new unmatched titles</div>
+              <div className="text-[12.5px] text-ink-3">
+                Run Fill Missing on titles a scan adds without an NFO or provider IDs. Only confident TMDb matches
+                are written; the rest stay in Maintenance for Identify.
               </div>
             </div>
           </label>
