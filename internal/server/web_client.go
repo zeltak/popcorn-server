@@ -64,7 +64,7 @@ func legacyMount(path string) (string, bool) {
 
 // isStaticFile reports the fixed-URL files served as they are.
 func isStaticFile(path string) bool {
-	return path == "hls.min.js" ||
+	return path == "favicon.png" || path == "hls.min.js" ||
 		strings.HasPrefix(path, "fonts/") || strings.HasPrefix(path, "jassub/")
 }
 

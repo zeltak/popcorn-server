@@ -52,6 +52,7 @@ type App struct {
 	loginFails        map[string]loginAttempt
 	cache             responseCache
 	cacheGen          atomic.Uint64
+	discoveryIndex    atomic.Pointer[libraryIndex]
 	historyMu         sync.Mutex
 	history           map[int64]historyCacheEntry
 	traktWriteMu      sync.Mutex
@@ -136,6 +137,9 @@ func New(opts Options) *App {
 	go app.artworkHashWorker()
 	go app.traktCollectionWorker()
 	go app.traktLiveWorker()
+	go app.libraryIndexWorker()
+	go app.imdbDatasetWorker()
+	go app.seerrWarmWorker()
 	return app
 }
 
@@ -195,6 +199,12 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", a.login)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/auth/me", a.me)
+	mux.HandleFunc("GET /api/user/cinnamon-settings", a.cinnamonSettings)
+	mux.HandleFunc("PUT /api/user/cinnamon-settings", a.cinnamonSettings)
+	mux.HandleFunc("GET /api/user/languages", a.languagePreferences)
+	mux.HandleFunc("PUT /api/user/languages", a.languagePreferences)
+	mux.HandleFunc("GET /api/tv/continue", a.continueSeries)
+	mux.HandleFunc("GET /api/items/{id}/versions", a.itemVersions)
 	mux.HandleFunc("GET /api/user/preferences", a.userPreferencesGet)
 	mux.HandleFunc("PUT /api/user/preferences", a.userPreferencesUpdate)
 	mux.HandleFunc("POST /api/auth/qr/start", a.authQRStart)
@@ -288,6 +298,27 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/playback/plan", a.playbackPlan)
 	mux.HandleFunc("POST /api/playback/failure", a.playbackFailure)
 	mux.HandleFunc("GET /api/items/{id}/sidecars", a.itemSidecars)
+	mux.HandleFunc("GET /api/items/{id}/segments", a.itemSegments)
+	mux.HandleFunc("POST /api/segments", a.importSegments)
+	mux.HandleFunc("GET /api/items/{id}/subtitle-search", a.subtitleSearch)
+	mux.HandleFunc("POST /api/items/{id}/subtitle-download", a.subtitleDownload)
+	mux.HandleFunc("GET /api/items/{id}/sidecar-subtitles", a.itemSidecarSubtitles)
+	mux.HandleFunc("GET /api/items/{id}/sidecar-subtitles/{n}", a.itemSidecarSubtitle)
+	mux.HandleFunc("GET /api/items/{id}/mediainfo", a.itemMediaInfo)
+	mux.HandleFunc("GET /api/cinnamon/delete", a.cinnamonDeletePreview)
+	mux.HandleFunc("POST /api/cinnamon/delete", a.cinnamonDelete)
+	mux.HandleFunc("GET /api/cinnamon/move", a.cinnamonMovePreview)
+	mux.HandleFunc("POST /api/cinnamon/move", a.cinnamonMove)
+	mux.HandleFunc("GET /api/cinnamon/sortinfo", a.cinnamonSortInfo)
+	mux.HandleFunc("GET /api/discover/trailer", a.discoverTrailer)
+	mux.HandleFunc("GET /api/discover/person", a.discoverPerson)
+	mux.HandleFunc("GET /api/discover/ratings", a.discoverRatings)
+	mux.HandleFunc("GET /api/library/specs", a.librarySpecs)
+	mux.HandleFunc("GET /api/seerr/search", a.seerrSearch)
+	mux.HandleFunc("POST /api/seerr/request", a.seerrRequest)
+	mux.HandleFunc("GET /api/seerr/discover", a.seerrDiscover)
+	mux.HandleFunc("GET /api/seerr/title", a.seerrTitle)
+	mux.Handle("/api/catalog/", catalogProxy())
 	mux.HandleFunc("GET /api/items/{id}/trailer", a.itemTrailer)
 	mux.HandleFunc("GET /api/tv/theme", a.showTheme)
 	mux.HandleFunc("GET /api/items/{id}/stream", a.stream)
@@ -340,6 +371,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/studio/rename/apply", a.studioRenameApply)
 	mux.HandleFunc("GET /api/studio/rename/templates", a.studioGetRenameTemplates)
 	mux.HandleFunc("PUT /api/studio/rename/templates", a.studioSaveRenameTemplates)
+	mux.HandleFunc("GET /link", a.linkPage)
 	mux.Handle("/", webClient())
 	return logging(a.log, withGzip(a.authGate(mux)))
 }

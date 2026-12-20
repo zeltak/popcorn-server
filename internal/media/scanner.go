@@ -1729,6 +1729,21 @@ func ResolveExistingPath(path string) string {
 		return ""
 	}
 	if info, err := os.Stat(path); err == nil && !info.IsDir() {
+		// On case-insensitive macOS volumes Stat also succeeds for stale casing.
+		if runtime.GOOS == "darwin" {
+			dir, base := filepath.Split(path)
+			entries, _ := os.ReadDir(filepath.Dir(path))
+			for _, entry := range entries {
+				if entry.Name() == base {
+					break
+				}
+				if strings.EqualFold(entry.Name(), base) {
+					if actual, err := entry.Info(); err == nil && os.SameFile(info, actual) {
+						return dir + entry.Name()
+					}
+				}
+			}
+		}
 		return path
 	}
 	cleaned := filepath.Clean(path)

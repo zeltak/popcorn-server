@@ -38,6 +38,9 @@ type Config struct {
 	TMDbReadToken     string          `json:"tmdbReadAccessToken" toml:"tmdbReadAccessToken"`
 	FanartAPIKey      string          `json:"fanartApiKey" toml:"fanartApiKey"`
 	OMDbAPIKey        string          `json:"omdbApiKey" toml:"omdbApiKey"`
+	OpenSubtitles     OpenSubtitles   `json:"-" toml:"openSubtitles"`
+	Seerr             Seerr           `json:"-" toml:"seerr"`
+	WatchLog          WatchLog        `json:"-" toml:"watchLog"`
 	ScanOnStart       bool            `json:"scanOnStart" toml:"scanOnStart"`
 	AutoScan          bool            `json:"autoScan" toml:"autoScan"`
 	AppUpdate         AppUpdate       `json:"appUpdate" toml:"appUpdate"`
@@ -127,13 +130,15 @@ type scannerSection struct {
 }
 
 type integrationsSection struct {
-	TraktClientID     string `json:"traktClientId" toml:"traktClientId"`
-	TraktClientSecret string `json:"traktClientSecret" toml:"traktClientSecret"`
-	TraktAPIURL       string `json:"traktApiUrl" toml:"traktApiUrl"`
-	TMDbAPIKey        string `json:"tmdbApiKey" toml:"tmdbApiKey"`
-	TMDbReadToken     string `json:"tmdbReadAccessToken" toml:"tmdbReadAccessToken"`
-	FanartAPIKey      string `json:"fanartApiKey" toml:"fanartApiKey"`
-	OMDbAPIKey        string `json:"omdbApiKey" toml:"omdbApiKey"`
+	TraktClientID     string        `json:"traktClientId" toml:"traktClientId"`
+	TraktClientSecret string        `json:"traktClientSecret" toml:"traktClientSecret"`
+	TraktAPIURL       string        `json:"traktApiUrl" toml:"traktApiUrl"`
+	TMDbAPIKey        string        `json:"tmdbApiKey" toml:"tmdbApiKey"`
+	TMDbReadToken     string        `json:"tmdbReadAccessToken" toml:"tmdbReadAccessToken"`
+	FanartAPIKey      string        `json:"fanartApiKey" toml:"fanartApiKey"`
+	OMDbAPIKey        string        `json:"omdbApiKey" toml:"omdbApiKey"`
+	OpenSubtitles     OpenSubtitles `json:"-" toml:"openSubtitles"`
+	Seerr             Seerr         `json:"-" toml:"seerr"`
 }
 
 type diskConfig struct {
@@ -172,6 +177,9 @@ type diskConfig struct {
 	AutoScanInterval  string    `json:"autoScanInterval" toml:"autoScanInterval"`
 	ScanTimeout       string    `json:"scanTimeout" toml:"scanTimeout"`
 	ReconcileInterval string    `json:"reconcileInterval" toml:"reconcileInterval"`
+	OpenSubtitles     OpenSubtitles `json:"-" toml:"openSubtitles"`
+	Seerr             Seerr         `json:"-" toml:"seerr"`
+	WatchLog          WatchLog      `json:"-" toml:"watchLog"`
 }
 
 func Load(path string) (Config, error) {
@@ -385,6 +393,15 @@ func merge(cfg *Config, raw diskConfig) error {
 	if raw.Integrations.OMDbAPIKey != "" {
 		cfg.OMDbAPIKey = raw.Integrations.OMDbAPIKey
 	}
+	cfg.OpenSubtitles = raw.OpenSubtitles
+	cfg.Seerr = raw.Seerr
+	cfg.WatchLog = raw.WatchLog
+	if raw.Integrations.Seerr.Enabled() {
+		cfg.Seerr = raw.Integrations.Seerr
+	}
+	if raw.Integrations.OpenSubtitles.Enabled() {
+		cfg.OpenSubtitles = raw.Integrations.OpenSubtitles
+	}
 	if raw.ScanOnStart != nil {
 		cfg.ScanOnStart = *raw.ScanOnStart
 	}
@@ -533,6 +550,24 @@ func applyEnv(cfg *Config) error {
 	if v := os.Getenv("POPCORN_OMDB_API_KEY"); v != "" {
 		cfg.OMDbAPIKey = v
 		mark("omdbApiKey")
+	}
+	if v := os.Getenv("POPCORN_WATCH_LOG"); v != "" {
+		cfg.WatchLog.Path = v
+	}
+	if v := os.Getenv("POPCORN_SEERR_URL"); v != "" {
+		cfg.Seerr.URL = v
+	}
+	if v := os.Getenv("POPCORN_SEERR_API_KEY"); v != "" {
+		cfg.Seerr.APIKey = v
+	}
+	if v := os.Getenv("POPCORN_OPENSUBTITLES_API_KEY"); v != "" {
+		cfg.OpenSubtitles.APIKey = v
+	}
+	if v := os.Getenv("POPCORN_OPENSUBTITLES_USERNAME"); v != "" {
+		cfg.OpenSubtitles.Username = v
+	}
+	if v := os.Getenv("POPCORN_OPENSUBTITLES_PASSWORD"); v != "" {
+		cfg.OpenSubtitles.Password = v
 	}
 	if v := os.Getenv("POPCORN_SCAN_ON_START"); v != "" {
 		b, err := parseStrictBool(v)
@@ -791,3 +826,36 @@ func parseStrictBool(v string) (bool, error) {
 		return false, fmt.Errorf("expected boolean value")
 	}
 }
+
+// OpenSubtitles holds credentials for the opensubtitles.com REST API. The API
+// key comes from a consumer registered at opensubtitles.com/consumers; the
+// account is needed for downloads. Set it as [openSubtitles] or
+// [integrations.openSubtitles].
+type OpenSubtitles struct {
+	APIKey   string `json:"-" toml:"apiKey"`
+	Username string `json:"-" toml:"username"`
+	Password string `json:"-" toml:"password"`
+}
+
+func (o OpenSubtitles) Enabled() bool {
+	return o.APIKey != "" && o.Username != "" && o.Password != ""
+}
+
+// Seerr is an Overseerr/Jellyseerr-compatible request server. Cinnamon uses it
+// for requests and, without a TMDb key, for people, credits and ratings.
+type Seerr struct {
+	URL    string `json:"-" toml:"url"`
+	APIKey string `json:"-" toml:"apiKey"`
+}
+
+func (s Seerr) Enabled() bool { return s.URL != "" && s.APIKey != "" }
+
+// WatchLog appends each movie or episode popcornd marks watched to a Markdown
+// file, the same "# Watched" journal the Jellyfin webhook listener writes.
+// Path empty = off. Users limits it to those usernames; empty = every user.
+type WatchLog struct {
+	Path  string   `json:"-" toml:"path"`
+	Users []string `json:"-" toml:"users"`
+}
+
+func (w WatchLog) Enabled() bool { return w.Path != "" }
