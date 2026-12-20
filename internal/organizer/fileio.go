@@ -22,10 +22,10 @@ var copyRate int64
 
 const copyBuffer = 4 << 20
 
-// openSource opens an original without updating its access time. Originals
-// stay exactly as they were.
+// openSource opens an original without updating its access time when
+// supported by the OS and permissions.
 func openSource(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOATIME, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|noAtimeFlag, 0)
 	if err != nil && errors.Is(err, syscall.EPERM) {
 		return os.Open(path)
 	}

@@ -66,7 +66,7 @@ func TestProbingLeavesTheOriginalUntouched(t *testing.T) {
 	if !st.ModTime().Equal(old) {
 		t.Error("mtime changed")
 	}
-	if got := accessTime(t, p); !got.Equal(old) {
+	if got := accessTime(t, p); noAtimeFlag != 0 && !got.Equal(old) {
 		t.Errorf("atime changed: %v", got)
 	}
 }

@@ -32,6 +32,14 @@ func main() {
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	if file := os.Getenv("POPCORN_WATCH_PASSWORD_FILE"); file != "" && *password == "" {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			log.Error("read password file", "error", err)
+			os.Exit(1)
+		}
+		*password = strings.TrimRight(string(data), "\r\n")
+	}
 	roots := splitList(*watch)
 	if *server == "" || *user == "" || *password == "" || len(roots) == 0 {
 		log.Error("missing required config", "server", *server != "", "user", *user != "", "password", *password != "", "watch", len(roots))

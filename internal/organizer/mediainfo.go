@@ -137,7 +137,7 @@ func (s *Service) Info(ctx context.Context, id string) (MediaInfo, error) {
 }
 
 // probeDetails hands ffprobe an open descriptor rather than the path: opened
-// with O_NOATIME, reading it leaves the original's access time alone.
+// with O_NOATIME where supported to preserve access time.
 func probeDetails(ctx context.Context, ffprobe, path string) (FileDetails, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
