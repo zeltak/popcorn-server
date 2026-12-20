@@ -24,6 +24,25 @@ func (a *App) progressList(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// adminUserProgress lists another user's playback progress, paged like
+// /api/progress. It lets admin tools (household watch logs, cleanup of
+// titles everyone has finished) read watch state without each user's session.
+func (a *App) adminUserProgress(w http.ResponseWriter, r *http.Request) {
+	userID, ok := a.adminTargetUser(w, r)
+	if !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	progress, err := a.store.ListProgress(r.Context(), userID, limit, offset)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, progress)
+}
+
 func (a *App) progressShows(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.requireUser(w, r)
 	if !ok {
